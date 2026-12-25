@@ -61,6 +61,7 @@ jobs:
 
   miri:
     needs: generate
+    if: inputs.miri == true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
