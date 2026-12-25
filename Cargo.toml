@@ -3,4 +3,9 @@ name = "mini-rs-lib-ci-example"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+a = []
+b = []
+c = []
+
 [dependencies]
