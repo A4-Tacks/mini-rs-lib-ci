@@ -1,0 +1,50 @@
+name: Mini Rust library reusable CI
+
+on:
+  workflow_call:
+    inputs:
+      workspace:
+        description: Add --workspace
+      miri:
+        description: Run miri
+      msrv:
+        description: Run simple msrv from root manifest
+      lockonly:
+        description: Do not run lock-free mode
+      features_comb:
+        description: Combinations all input features, sep by comma
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    outputs:
+      features: ${{ steps.discover.outputs.features }}
+    steps:
+      - id: discover
+        shell: bash
+        run: |
+          jq -Rr <<< "${{ inputs.features_comb }}" >> "$GITHUB_OUTPUT" '
+            split(",")|[combinations(length)|unique]|unique+[[]]|sort_by(length)
+            |map(join(",")|{name:., features:("--no-default-features --features="+.)})
+            |"features="+@json'
+
+  test-check:
+    needs: generate
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.generate.outputs.features) }}
+    name: test-check (${{ matrix.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo doc    ${{ matrix.features }}
+      - run: cargo test   ${{ matrix.features }} --no-fail-fast
+      - run: cargo clippy ${{ matrix.features }} -- -D warnings
+      - run: mv -v Cargo.lock Cargo.lock.bak
+      - run: cargo doc    ${{ matrix.features }}
+      - run: cargo test   ${{ matrix.features }} --no-fail-fast
+      - run: cargo clippy ${{ matrix.features }} -- -D warnings
