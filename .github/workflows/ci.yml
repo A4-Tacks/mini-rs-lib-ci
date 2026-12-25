@@ -27,14 +27,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       features: ${{ steps.discover.outputs.features }}
+      workspace: ${{ steps.discover.outputs.workspace }}
     steps:
       - id: discover
         shell: bash
         run: |
+          case "${{ inputs.workspace }}" in
+            true) workspace=--workspace;;
+            *)    workspace=;;
+          esac
+
           jq -Rr <<< "${{ inputs.features_comb }}" >> "$GITHUB_OUTPUT" '
             split(",")|[combinations(length)|unique]+[[]]|unique|sort_by(length)
-            |map(join(",")|{name:., features:("--no-default-features --features="+.)})
-            |"features="+@json'
+            |map(join(",")|{name:., features:("--no-default-features --features="+.+$w)})
+            |"features="+@json' --arg w "${workspace:+ $workspace}"
+
+          echo workspace=$workspace >> "$GITHUB_OUTPUT"
 
   test-check:
     needs: generate
