@@ -32,7 +32,7 @@ jobs:
         shell: bash
         run: |
           jq -Rr <<< "${{ inputs.features_comb }}" >> "$GITHUB_OUTPUT" '
-            split(",")|[combinations(length)|unique]|unique+[[]]|sort_by(length)
+            split(",")|[combinations(length)|unique]+[[]]|unique|sort_by(length)
             |map(join(",")|{name:., features:("--no-default-features --features="+.)})
             |"features="+@json'
 
