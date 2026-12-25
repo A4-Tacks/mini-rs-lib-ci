@@ -12,9 +12,6 @@ on:
       msrv:
         description: Run simple msrv from root manifest
         type: boolean
-      lockonly:
-        description: Do not run lock-free mode
-        type: boolean
       features_comb:
         description: Combinations all input features, sep by comma
         type: string
