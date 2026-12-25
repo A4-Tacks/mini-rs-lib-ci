@@ -67,3 +67,14 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup component add miri --toolchain nightly
       - run: cargo +nightly miri test --all-features ${{ needs.generate.outputs.workspace }}
+
+  msrv:
+    needs: generate
+    runs-on: ubuntu-latest
+    if: inputs.msrv == true
+    steps:
+      - uses: actions/checkout@v4
+      - run: mv -v Cargo.lock Cargo.lock.bak
+      - run: |
+          ver=$(awk '/rust-version/{gsub(/"/,"");print$3}' Cargo.toml)
+          cargo +$ver build --all-features ${{ needs.generate.outputs.workspace }}

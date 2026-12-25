@@ -12,3 +12,4 @@ jobs:
       features_comb: a,b,c
       workspace: true
       miri: true
+      msrv: true
