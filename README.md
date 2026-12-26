@@ -17,3 +17,9 @@ jobs:
       #miri: true
       #msrv: true
 ```
+
+About Library Cargo.lock Problems
+-------------------------------------------------------------------------------
+- Not push `Cargo.lock` (git ignored): CI synchronizes semantic dependency changes in a timely manner
+- Push `Cargo.lock` (git tracked): Reproducible building
+- Like this CI: Remove `Cargo.lock` from the second test
