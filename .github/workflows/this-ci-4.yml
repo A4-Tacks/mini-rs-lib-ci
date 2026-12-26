@@ -11,3 +11,4 @@ jobs:
     with:
       features_comb: a,b,c
       verify_features: a
+      miri: true
