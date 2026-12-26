@@ -14,6 +14,9 @@ on:
       msrv:
         description: Run simple msrv from root manifest
         type: boolean
+      fmt:
+        description: Run cargo fmt check
+        type: boolean
       features_comb:
         description: Combinations all input features, sep by comma
         type: string
@@ -33,6 +36,7 @@ jobs:
     outputs:
       normal: ${{ steps.discover.outputs.normal }}
       verify: ${{ steps.discover.outputs.verify }}
+      fmt_all: ${{ steps.discover.outputs.fmt_all }}
     steps:
       - id: discover
         shell: bash
@@ -52,6 +56,7 @@ jobs:
             verify: (IF(.verify_features; "--all-features"; "--all-features" | [{name:., opts:.}])
                    //IF(.verify_features; "--features_comb"; env.features_comb | COMB)
                    //(env.verify_features | [FEATS])),
+            fmt_all: (IF(.workspace; "--all") // ""),
           }
           | (.normal, .verify)[].opts += (IF(.workspace; " --workspace") // "")
           | to_entries[] | "\(.key)=\(.value)"
@@ -105,3 +110,11 @@ jobs:
       - run: |
           ver=$(awk '/rust-version/{gsub(/"/,"");print$3}' Cargo.toml)
           cargo +$ver build --locked ${{ matrix.opts }}
+
+  fmt:
+    needs: generate
+    if: inputs.fmt == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check ${{ needs.generate.outputs.fmt_all }}
