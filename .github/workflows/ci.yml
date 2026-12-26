@@ -100,7 +100,8 @@ jobs:
     name: msrv (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
-      - run: mv -v Cargo.lock Cargo.lock.bak
+      # NOTE cargo 似乎并不会避开 MSRV 不满足的依赖, 所以不应该删除锁?
+      #- run: mv -v Cargo.lock Cargo.lock.bak
       - run: |
           ver=$(awk '/rust-version/{gsub(/"/,"");print$3}' Cargo.toml)
-          cargo +$ver build ${{ matrix.opts }}
+          cargo +$ver build --locked ${{ matrix.opts }}
