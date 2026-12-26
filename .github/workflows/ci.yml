@@ -1,5 +1,7 @@
 name: Mini Rust library reusable CI
 
+# vim:nowrap
+
 on:
   workflow_call:
     inputs:
@@ -15,6 +17,10 @@ on:
       features_comb:
         description: Combinations all input features, sep by comma
         type: string
+      verify_features:
+        description: Features set used by miri, msrv etc, sep by comma, default value is '--all-features'
+        default: '--all-features'
+        type: string
 
 env:
   CARGO_TERM_COLOR: always
@@ -25,6 +31,7 @@ jobs:
     outputs:
       features: ${{ steps.discover.outputs.features }}
       workspace: ${{ steps.discover.outputs.workspace }}
+      verify_features_opt: ${{ steps.discover.outputs.verify_features_opt }}
     steps:
       - id: discover
         shell: bash
@@ -34,12 +41,18 @@ jobs:
             *)    workspace=;;
           esac
 
+          case "${{ inputs.verify_features }}" in
+            --all-features) verify_features_opt=--all-features;;
+            *)              verify_features_opt="--features=${{ inputs.verify_features }}";;
+          esac
+
           jq -Rr <<< "${{ inputs.features_comb }}" >> "$GITHUB_OUTPUT" '
             split(",")|[combinations(length)|unique]+[[]]|unique|sort_by(length)
             |map(join(",")|{name:., features:("--no-default-features --features="+.+$w)})
             |"features="+@json' --arg w "${workspace:+ $workspace}"
 
           echo workspace=$workspace >> "$GITHUB_OUTPUT"
+          echo verify_features_opt=$verify_features_opt >> "$GITHUB_OUTPUT"
 
   test-check:
     needs: generate
@@ -66,7 +79,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: rustup component add miri --toolchain nightly
-      - run: cargo +nightly miri test --all-features ${{ needs.generate.outputs.workspace }}
+      - run: cargo +nightly miri test ${{ needs.generate.outputs.verify_features_opt }} ${{ needs.generate.outputs.workspace }}
 
   msrv:
     needs: generate
@@ -77,4 +90,4 @@ jobs:
       - run: mv -v Cargo.lock Cargo.lock.bak
       - run: |
           ver=$(awk '/rust-version/{gsub(/"/,"");print$3}' Cargo.toml)
-          cargo +$ver build --all-features ${{ needs.generate.outputs.workspace }}
+          cargo +$ver build ${{ needs.generate.outputs.verify_features_opt }} ${{ needs.generate.outputs.workspace }}
