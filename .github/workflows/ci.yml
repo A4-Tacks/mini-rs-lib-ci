@@ -18,7 +18,9 @@ on:
         description: Combinations all input features, sep by comma
         type: string
       verify_features:
-        description: Features set used by miri, msrv etc, sep by comma, default value is '--all-features'
+        description: |
+          Features set used by miri, msrv etc, sep by comma, default value is '--all-features'
+          Or Using '--features_comb'
         default: '--all-features'
         type: string
 
@@ -29,30 +31,31 @@ jobs:
   generate:
     runs-on: ubuntu-latest
     outputs:
-      features: ${{ steps.discover.outputs.features }}
-      workspace: ${{ steps.discover.outputs.workspace }}
-      verify_features_opt: ${{ steps.discover.outputs.verify_features_opt }}
+      normal: ${{ steps.discover.outputs.normal }}
+      verify: ${{ steps.discover.outputs.verify }}
     steps:
       - id: discover
         shell: bash
+        env:
+          features_comb: ${{ inputs.features_comb }}
+          workspace: ${{ inputs.workspace }}
+          verify_features: ${{ inputs.verify_features }}
         run: |
-          case "${{ inputs.workspace }}" in
-            true) workspace=--workspace;;
-            *)    workspace=;;
-          esac
-
-          case "${{ inputs.verify_features }}" in
-            --all-features) verify_features_opt=--all-features;;
-            *)              verify_features_opt="--features=${{ inputs.verify_features }}";;
-          esac
-
-          jq -Rr <<< "${{ inputs.features_comb }}" >> "$GITHUB_OUTPUT" '
-            split(",")|[combinations(length)|unique]+[[]]|unique|sort_by(length)
-            |map(join(",")|{name:., features:("--no-default-features --features="+.+$w)})
-            |"features="+@json' --arg w "${workspace:+ $workspace}"
-
-          echo workspace=$workspace >> "$GITHUB_OUTPUT"
-          echo verify_features_opt=$verify_features_opt >> "$GITHUB_OUTPUT"
+          jq -nr '
+          def IF(name; $exp; value): if env | name | @text == $exp then value else empty end;
+          def IF(name; value): IF(name; "true"; value);
+          def FEATS: {name:., opts:("--no-default-features --features="+.)};
+          def COMB:
+            split(",")|[combinations(length)|unique]+[[]]|unique|sort_by(length)|map(join(",")|FEATS);
+          {
+            normal: (env.features_comb | COMB),
+            verify: (IF(.verify_features; "--all-features"; "--all-features" | [{name:., opts:.}])
+                   //IF(.verify_features; "--features_comb"; env.features_comb | COMB)
+                   //(env.verify_features | [FEATS])),
+          }
+          | (.normal, .verify)[].opts += (IF(.workspace; " --workspace") // "")
+          | to_entries[] | "\(.key)=\(.value)"
+          ' | tee --append "$GITHUB_OUTPUT"
 
   test-check:
     needs: generate
@@ -60,34 +63,44 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.generate.outputs.features) }}
+        include: ${{ fromJSON(needs.generate.outputs.normal) }}
     name: test-check (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
-      - run: cargo doc    ${{ matrix.features }} --locked
-      - run: cargo test   ${{ matrix.features }} --locked --no-fail-fast
-      - run: cargo clippy ${{ matrix.features }} --locked -- -D warnings
+      - run: cargo doc    ${{ matrix.opts }} --locked
+      - run: cargo test   ${{ matrix.opts }} --locked --no-fail-fast
+      - run: cargo clippy ${{ matrix.opts }} --locked -- -D warnings
       - run: mv -v Cargo.lock Cargo.lock.bak
-      - run: cargo doc    ${{ matrix.features }}
-      - run: cargo test   ${{ matrix.features }} --no-fail-fast
-      - run: cargo clippy ${{ matrix.features }} -- -D warnings
+      - run: cargo doc    ${{ matrix.opts }}
+      - run: cargo test   ${{ matrix.opts }} --no-fail-fast
+      - run: cargo clippy ${{ matrix.opts }} -- -D warnings
 
   miri:
     needs: generate
     if: inputs.miri == true
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.generate.outputs.verify) }}
+    name: miri (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - run: rustup component add miri --toolchain nightly
-      - run: cargo +nightly miri test ${{ needs.generate.outputs.verify_features_opt }} ${{ needs.generate.outputs.workspace }}
+      - run: cargo +nightly miri test ${{ matrix.opts }}
 
   msrv:
     needs: generate
-    runs-on: ubuntu-latest
     if: inputs.msrv == true
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.generate.outputs.verify) }}
+    name: msrv (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
       - run: mv -v Cargo.lock Cargo.lock.bak
       - run: |
           ver=$(awk '/rust-version/{gsub(/"/,"");print$3}' Cargo.toml)
-          cargo +$ver build ${{ needs.generate.outputs.verify_features_opt }} ${{ needs.generate.outputs.workspace }}
+          cargo +$ver build ${{ matrix.opts }}
